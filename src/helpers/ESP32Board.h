@@ -140,7 +140,9 @@ public:
 #endif
 
   uint16_t getBattMilliVolts() override {
-    #ifdef PIN_VBAT_READ
+  #if defined(PIN_VBAT_READ) && defined(BATT_INA3221_CHANNEL)
+    #error "Define only one battery source: PIN_VBAT_READ or BATT_INA3221_CHANNEL"
+  #elif defined(PIN_VBAT_READ)
     analogReadResolution(12);
 
     uint32_t raw = 0;
@@ -150,6 +152,26 @@ public:
     raw = raw / 4;
 
     return (2 * raw);
+  #elif defined(BATT_INA3221_CHANNEL)
+    // Battery = bus voltage of INA3221 channel 1..3 (registers 0x02/0x04/0x06, 8 mV/LSB, bits 15..3).
+    // Address and bus match EnvironmentSensorManager (TELEM_INA3221_ADDRESS, TELEM_WIRE).
+    static_assert(BATT_INA3221_CHANNEL >= 1 && BATT_INA3221_CHANNEL <= 3, "BATT_INA3221_CHANNEL must be 1..3");
+  #ifndef TELEM_INA3221_ADDRESS
+    #define TELEM_INA3221_ADDRESS 0x42
+  #endif
+  #if ENV_PIN_SDA && ENV_PIN_SCL
+    TwoWire& wire = Wire1;
+  #else
+    TwoWire& wire = Wire;
+  #endif
+    wire.beginTransmission(TELEM_INA3221_ADDRESS);
+    wire.write(0x02 + 2 * (BATT_INA3221_CHANNEL - 1));
+    if (wire.endTransmission(false) != 0) return 0;
+    if (wire.requestFrom((uint8_t)TELEM_INA3221_ADDRESS, (uint8_t)2) != 2) return 0;
+    uint8_t msb = wire.read();   // separate statements: byte order must be guaranteed
+    uint8_t lsb = wire.read();
+    int16_t raw = (int16_t)((msb << 8) | lsb);
+    return raw < 0 ? 0 : (uint16_t)((raw >> 3) * 8);
   #else
     return 0;  // not supported
   #endif
