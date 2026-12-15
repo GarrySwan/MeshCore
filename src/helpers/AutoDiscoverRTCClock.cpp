@@ -28,8 +28,11 @@ bool AutoDiscoverRTCClock::i2c_probe(TwoWire& wire, uint8_t addr) {
 
 void AutoDiscoverRTCClock::begin(TwoWire& wire) {
   #if !defined(DISABLE_DS3231_PROBE)
-  if (i2c_probe(wire, DS3231_ADDRESS)) {
-    ds3231_success = rtc_3231.begin(&wire);
+  for (int attempt = 0; attempt < 3 && !ds3231_success; attempt++) {
+    if (i2c_probe(wire, DS3231_ADDRESS)) {
+      ds3231_success = rtc_3231.begin(&wire);
+    }
+    if (!ds3231_success) delay(5);
   }
   #endif
 

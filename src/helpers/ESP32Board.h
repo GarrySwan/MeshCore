@@ -23,6 +23,25 @@ protected:
   bool inhibit_sleep = false;
   static inline portMUX_TYPE sleepMux = portMUX_INITIALIZER_UNLOCKED;
 
+  // Free an I2C bus left mid-transfer by a device that kept power across our
+  // power cycle (e.g. a battery-backed DS3231): clock SCL until SDA is released
+  // (max 9 clocks), then START + STOP so every device resets its bus logic.
+  static void i2cBusRecover(int sda, int scl) {
+    pinMode(sda, INPUT_PULLUP);
+    pinMode(scl, OUTPUT_OPEN_DRAIN);
+    digitalWrite(scl, HIGH);
+    delayMicroseconds(10);
+    for (int i = 0; i < 9 && digitalRead(sda) == LOW; i++) {
+      digitalWrite(scl, LOW);  delayMicroseconds(10);
+      digitalWrite(scl, HIGH); delayMicroseconds(10);
+    }
+    pinMode(sda, OUTPUT_OPEN_DRAIN);
+    digitalWrite(sda, LOW);  delayMicroseconds(10);   // START (SCL high)
+    digitalWrite(sda, HIGH); delayMicroseconds(10);   // STOP
+    pinMode(sda, INPUT);
+    pinMode(scl, INPUT);
+  }
+
 public:
   void begin() {
     // for future use, sub-classes SHOULD call this from their begin()
@@ -45,6 +64,7 @@ public:
 
   #if defined(PIN_BOARD_SDA) && defined(PIN_BOARD_SCL)
    #if PIN_BOARD_SDA >= 0 && PIN_BOARD_SCL >= 0
+    i2cBusRecover(PIN_BOARD_SDA, PIN_BOARD_SCL);
     Wire.begin(PIN_BOARD_SDA, PIN_BOARD_SCL);
    #endif
   #else
